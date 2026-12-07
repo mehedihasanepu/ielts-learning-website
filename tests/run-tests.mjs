@@ -1,0 +1,267 @@
+import assert from 'node:assert/strict';
+import {
+  createInitialWordSession,
+  evaluateSpellingAttempt,
+  revealWordAnswer,
+  computeUpdatedWordProgress,
+  selectWordsForTab,
+  shuffleRevisionQueue,
+} from '../src/lib/spellingEngine.js';
+import {
+  createInitialGrammarSession,
+  evaluateGrammarSessionAttempt,
+  revealGrammarAnswer,
+} from '../src/lib/grammarEngine.js';
+import { evaluateTranslationLocal } from '../src/lib/grammarEvaluator.js';
+import { VOCABULARY_SEED } from '../src/data/vocabularySeed.js';
+import { GRAMMAR_SEED, GRAMMAR_CATEGORIES } from '../src/data/grammarSeed.js';
+import { SCOREUP_NOUNS } from '../src/data/scoreupNouns.js';
+import { SCOREUP_VERBS, SCOREUP_ADJECTIVES_ADVERBS } from '../src/data/scoreupVerbsAndAdj.js';
+import { MINDDORY_B2_WORDS } from '../src/data/minddoryB2Words.js';
+import { BASE_VOCABULARY_CATALOG } from '../src/data/vocabularyCatalog.js';
+
+function runTests() {
+  console.log('Running IELTS Mastery Platform Acceptance Tests...\n');
+
+  // --- VOCABULARY TESTS ---
+  // 1. Correct first attempt requires 3 correct entries in total
+  {
+    const word = VOCABULARY_SEED[0];
+    let s = createInitialWordSession(word, 'new');
+    let r = evaluateSpellingAttempt(s, word.word, word.word);
+    assert.equal(r.isCorrect, true);
+    assert.equal(r.completed, false);
+    assert.equal(r.session.consecutiveCorrect, 1);
+
+    // Same unchanged input should not re-evaluate
+    const dup = evaluateSpellingAttempt(r.session, word.word, word.word);
+    assert.equal(dup.changed, false);
+
+    // Simulate clearing & typing 2nd and 3rd entries (mirroring UI clearing lastEvaluatedInput)
+    s = { ...r.session, lastEvaluatedInput: null };
+    r = evaluateSpellingAttempt(s, word.word, word.word);
+    assert.equal(r.changed, true);
+    assert.equal(r.session.consecutiveCorrect, 2);
+    assert.equal(r.completed, false);
+
+    s = { ...r.session, lastEvaluatedInput: null };
+    r = evaluateSpellingAttempt(s, word.word, word.word);
+    assert.equal(r.changed, true);
+    assert.equal(r.session.consecutiveCorrect, 3);
+    assert.equal(r.completed, true);
+    console.log('PASS [Vocab 1]: First-attempt correct requires 3 total entries.');
+  }
+
+  // 2 & 3. Incorrect attempts unlock Show Correct Word only after 3rd failure
+  {
+    const word = VOCABULARY_SEED[1];
+    let s = createInitialWordSession(word, 'new');
+    let r = evaluateSpellingAttempt(s, 'acomodate', word.word);
+    assert.equal(r.isCorrect, false);
+    assert.equal(r.session.canRevealAnswer, false);
+
+    r = evaluateSpellingAttempt(r.session, 'accomodate', word.word);
+    assert.equal(r.isCorrect, false);
+    assert.equal(r.session.canRevealAnswer, false);
+
+    r = evaluateSpellingAttempt(r.session, 'acommodate', word.word);
+    assert.equal(r.isCorrect, false);
+    assert.equal(r.session.canRevealAnswer, true);
+    console.log('PASS [Vocab 2 & 3]: 3 unsuccessful attempts unlock Show Correct Word.');
+
+    // 4 & 5. Revealing answer requires 3 consecutive entries & mistake resets counter
+    s = revealWordAnswer(r.session);
+    assert.equal(s.answerRevealed, true);
+    assert.equal(s.consecutiveCorrect, 0);
+
+    r = evaluateSpellingAttempt(s, word.word, word.word);
+    assert.equal(r.session.consecutiveCorrect, 1);
+    assert.equal(r.completed, false);
+
+    // Mistake resets consecutive counter to 0
+    r = evaluateSpellingAttempt(r.session, 'wrongword', word.word);
+    assert.equal(r.isCorrect, false);
+    assert.equal(r.session.consecutiveCorrect, 0);
+
+    // Must complete 3 consecutive again
+    s = r.session;
+    for (let i = 1; i <= 3; i++) {
+      r = evaluateSpellingAttempt({ ...s, lastEvaluatedInput: null }, word.word, word.word);
+      s = r.session;
+      assert.equal(s.consecutiveCorrect, i);
+    }
+    assert.equal(s.completed, true);
+    console.log('PASS [Vocab 4 & 5]: Reveal requires 3 consecutive entries & mistakes reset counter.');
+  }
+
+  // 7 & 8. Revision Room rules (all mastered words added to Revision Room; 1st try completes immediately)
+  {
+    const cleanWord = VOCABULARY_SEED[0];
+    const missedWord = VOCABULARY_SEED[1];
+
+    const cleanProgress = computeUpdatedWordProgress(null, {
+      wordId: cleanWord.id,
+      mode: 'new',
+      attempts: 3,
+      incorrectAttempts: 0,
+      firstAttemptCorrect: true,
+      answerRevealed: false,
+    });
+    assert.equal(cleanProgress.mastered, true);
+
+    const missedProgress = computeUpdatedWordProgress(null, {
+      wordId: missedWord.id,
+      mode: 'new',
+      attempts: 6,
+      incorrectAttempts: 3,
+      firstAttemptCorrect: false,
+      answerRevealed: true,
+    });
+    assert.equal(missedProgress.mastered, true);
+
+    const revisionList = selectWordsForTab(
+      [cleanWord, missedWord],
+      {
+        [cleanWord.id]: cleanProgress,
+        [missedWord.id]: missedProgress,
+      },
+      'revision'
+    );
+    assert.equal(revisionList.some((w) => w.id === cleanWord.id), true);
+    assert.equal(revisionList.some((w) => w.id === missedWord.id), true);
+    // Missed/weak word should be prioritized first in Revision Room
+    assert.equal(revisionList[0].id, missedWord.id);
+
+    // First attempt correct in Revision Room and Weak Words immediately completes
+    const revSession = createInitialWordSession(missedWord, 'revision');
+    const revOutcome = evaluateSpellingAttempt(revSession, missedWord.word, missedWord.word);
+    assert.equal(revOutcome.isCorrect, true);
+    assert.equal(revOutcome.completed, true);
+
+    const weakSession = createInitialWordSession(missedWord, 'weak');
+    const weakOutcome = evaluateSpellingAttempt(weakSession, missedWord.word, missedWord.word);
+    assert.equal(weakOutcome.isCorrect, true);
+    assert.equal(weakOutcome.completed, true);
+
+    // Shuffle helper avoids repeating the exact same first word when multiple words exist
+    const shuffled = shuffleRevisionQueue([cleanWord, missedWord], cleanWord.id);
+    assert.equal(shuffled.length, 2);
+    assert.notEqual(shuffled[0].id, cleanWord.id);
+    console.log('PASS [Vocab 7 & 8]: Revision Room & Weak Words shuffle start order & complete on 1st try.');
+  }
+
+  // --- GRAMMAR TESTS ---
+  // 1. First attempt correct requires 2 total entries
+  {
+    const gItem = GRAMMAR_SEED[0];
+    let gs = createInitialGrammarSession(gItem);
+    let gr = evaluateGrammarSessionAttempt(gs, gItem.correctSentence, gItem);
+    assert.equal(gr.isCorrect, true);
+    assert.equal(gr.completed, false);
+    assert.equal(gr.session.consecutiveCorrect, 1);
+
+    gr = evaluateGrammarSessionAttempt(
+      { ...gr.session, lastEvaluatedInput: null },
+      gItem.acceptedAnswers[0],
+      gItem
+    );
+    assert.equal(gr.isCorrect, true);
+    assert.equal(gr.completed, true);
+    assert.equal(gr.session.consecutiveCorrect, 2);
+    console.log('PASS [Grammar 1]: First-attempt correct requires 2 total entries & accepts alternatives.');
+  }
+
+  // 2, 3, 4. Three failures unlock Show Correct Sentence -> 3 consecutive entries & reset on mistake
+  {
+    const gItem = GRAMMAR_SEED[1];
+    let gs = createInitialGrammarSession(gItem);
+    for (let i = 0; i < 3; i++) {
+      const res = evaluateGrammarSessionAttempt(
+        { ...gs, lastEvaluatedInput: null },
+        `wrong attempt ${i}`,
+        gItem
+      );
+      gs = res.session;
+    }
+    assert.equal(gs.canRevealAnswer, true);
+    gs = revealGrammarAnswer(gs);
+    assert.equal(gs.answerRevealed, true);
+
+    let res = evaluateGrammarSessionAttempt(gs, gItem.correctSentence, gItem);
+    assert.equal(res.session.consecutiveCorrect, 1);
+    res = evaluateGrammarSessionAttempt(res.session, 'invalid grammar sentence', gItem);
+    assert.equal(res.session.consecutiveCorrect, 0);
+
+    gs = res.session;
+    for (let i = 1; i <= 3; i++) {
+      res = evaluateGrammarSessionAttempt(
+        { ...gs, lastEvaluatedInput: null },
+        gItem.correctSentence,
+        gItem
+      );
+      gs = res.session;
+    }
+    assert.equal(gs.completed, true);
+    console.log('PASS [Grammar 2-4]: 3 failures unlock reveal, 3 consecutive required, mistakes reset.');
+  }
+
+  // 5. Semantic/punctuation/grammar validation checks
+  {
+    const complexItem = GRAMMAR_SEED.find((g) => g.category === 'Complex Sentences');
+    assert.ok(complexItem);
+    // Reject classic error "although ... but"
+    const bad = evaluateTranslationLocal(
+      'Although online education is convenient, but it cannot replace face-to-face classroom instruction.',
+      complexItem
+    );
+    assert.equal(bad.isCorrect, false);
+
+    // Accept contraction & minor punctuation variation
+    const good = evaluateTranslationLocal(
+      "Although online education is convenient, it can't replace face-to-face classroom instruction",
+      complexItem
+    );
+    assert.equal(good.isCorrect, true);
+    console.log('PASS [Grammar 5]: Rejects "although...but" & accepts valid contraction/punctuation variants.');
+  }
+
+  // Verify all 15 grammar categories & >1000 sentences are covered in GRAMMAR_SEED
+  {
+    const covered = new Set(GRAMMAR_SEED.map((g) => g.category));
+    for (const cat of GRAMMAR_CATEGORIES) {
+      assert.ok(covered.has(cat), `Missing grammar seed coverage for category: ${cat}`);
+    }
+    assert.ok(
+      GRAMMAR_SEED.length >= 1000,
+      `Expected >1000 grammar sentences, got ${GRAMMAR_SEED.length}`
+    );
+    console.log(`PASS [Dataset]: All 15 grammar categories covered (${GRAMMAR_SEED.length} unique sentences).`);
+  }
+
+  // Verify PDF vocabulary counts, deduplication, and source tagging
+  {
+    assert.equal(SCOREUP_NOUNS.length, 316, 'ScoreUp nouns count must be 316');
+    assert.equal(SCOREUP_VERBS.length, 115, 'ScoreUp verbs count must be 115');
+    assert.equal(SCOREUP_ADJECTIVES_ADVERBS.length, 69, 'ScoreUp adjectives & adverbs count must be 69');
+    assert.equal(MINDDORY_B2_WORDS.length, 2869, 'MindDory B2 word count must be 2869');
+
+    const seen = new Set();
+    for (const entry of BASE_VOCABULARY_CATALOG) {
+      const k = entry.word.trim().toLowerCase();
+      assert.equal(seen.has(k), false, `Duplicate word found in catalog: ${k}`);
+      seen.add(k);
+    }
+
+    const pdfCount = BASE_VOCABULARY_CATALOG.filter((w) => w.source === 'pdf').length;
+    const suppCount = BASE_VOCABULARY_CATALOG.filter((w) => w.source === 'supplemental').length;
+    assert.ok(pdfCount >= 2800, `Expected 2800+ PDF words, got ${pdfCount}`);
+    assert.ok(suppCount >= 10, `Expected supplemental words to remain distinguishable, got ${suppCount}`);
+    console.log(
+      `PASS [PDF Catalog]: ScoreUp(500) + MindDory(2869) deduplicated into ${BASE_VOCABULARY_CATALOG.length} unique entries (${pdfCount} PDF, ${suppCount} Supplemental).`
+    );
+  }
+
+  console.log('\nALL ACCEPTANCE TESTS PASSED SUCCESSFULLY.');
+}
+
+runTests();
