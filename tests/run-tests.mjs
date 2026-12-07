@@ -18,6 +18,7 @@ import { GRAMMAR_SEED, GRAMMAR_CATEGORIES } from '../src/data/grammarSeed.js';
 import { SCOREUP_NOUNS } from '../src/data/scoreupNouns.js';
 import { SCOREUP_VERBS, SCOREUP_ADJECTIVES_ADVERBS } from '../src/data/scoreupVerbsAndAdj.js';
 import { MINDDORY_B2_WORDS } from '../src/data/minddoryB2Words.js';
+import { IELTS_RECENT_B2_WORDS } from '../src/data/ieltsRecentB2Words.js';
 import { BASE_VOCABULARY_CATALOG } from '../src/data/vocabularyCatalog.js';
 
 function runTests() {
@@ -362,9 +363,19 @@ function runTests() {
     const pdfCount = BASE_VOCABULARY_CATALOG.filter((w) => w.source === 'pdf').length;
     const suppCount = BASE_VOCABULARY_CATALOG.filter((w) => w.source === 'supplemental').length;
     assert.ok(pdfCount >= 2800, `Expected 2800+ PDF words, got ${pdfCount}`);
-    assert.ok(suppCount >= 10, `Expected supplemental words to remain distinguishable, got ${suppCount}`);
+    assert.ok(suppCount >= 340, `Expected 340+ supplemental words with B2 expansion, got ${suppCount}`);
+
+    for (const item of IELTS_RECENT_B2_WORDS) {
+      assert.equal(item.cefrLevel, 'B2', `Expected CEFR B2 for ${item.word}`);
+      assert.ok(['essential', 'advanced'].includes(item.tier), `Invalid tier for ${item.word}`);
+      assert.ok(item.banglaMeaning && item.englishMeaning && item.ipa && item.ieltsApplication, `Incomplete metadata for ${item.word}`);
+      assert.equal(item.synonyms.length, 3, `Expected 3 synonyms for ${item.word}`);
+      assert.equal(item.relatedWords.length, 3, `Expected 3 relatedWords for ${item.word}`);
+      assert.equal(item.examples.length, 3, `Expected 3 examples for ${item.word}`);
+    }
+
     console.log(
-      `PASS [PDF Catalog]: ScoreUp(500) + MindDory(2869) deduplicated into ${BASE_VOCABULARY_CATALOG.length} unique entries (${pdfCount} PDF, ${suppCount} Supplemental).`
+      `PASS [PDF Catalog]: ScoreUp(500) + MindDory(2869) + Recent IELTS B2(${IELTS_RECENT_B2_WORDS.length}) deduplicated into ${BASE_VOCABULARY_CATALOG.length} unique entries (${pdfCount} PDF, ${suppCount} Supplemental).`
     );
   }
 

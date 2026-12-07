@@ -2,6 +2,7 @@ import { SCOREUP_NOUNS } from './scoreupNouns.js';
 import { SCOREUP_VERBS, SCOREUP_ADJECTIVES_ADVERBS } from './scoreupVerbsAndAdj.js';
 import { MINDDORY_B2_WORDS } from './minddoryB2Words.js';
 import { VOCABULARY_SEED } from './vocabularySeed.js';
+import { IELTS_RECENT_B2_WORDS } from './ieltsRecentB2Words.js';
 import { VOCABULARY_ENRICHMENTS } from './vocabularyEnrichment.js';
 
 function inferPosFromWord(word) {
@@ -144,7 +145,8 @@ export function buildVocabularyCatalog() {
   }
 
   // 3. Merge curated IELTS Academic enrichment & supplemental words
-  for (const seed of VOCABULARY_SEED) {
+  const supplementalSets = [...VOCABULARY_SEED, ...IELTS_RECENT_B2_WORDS];
+  for (const seed of supplementalSets) {
     const key = seed.word.trim().toLowerCase();
     if (!key) continue;
 
@@ -156,6 +158,7 @@ export function buildVocabularyCatalog() {
       catalogMap.set(key, {
         ...existing,
         banglaMeaning: seed.banglaMeaning || existing.banglaMeaning,
+        englishMeaning: seed.englishMeaning || existing.englishMeaning,
         partOfSpeech: seed.partOfSpeech || existing.partOfSpeech,
         ipa: seed.ipa || existing.ipa,
         tier: seed.tier || existing.tier,
