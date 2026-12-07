@@ -151,7 +151,7 @@ function runTests() {
   }
 
   // --- GRAMMAR TESTS ---
-  // 1. First attempt correct requires 2 total entries
+  // 1. First attempt correct requires 3 total entries, preserves progress on up to 2 mistakes, resets on 3rd mistake
   {
     const gItem = GRAMMAR_SEED[0];
     let gs = createInitialGrammarSession(gItem);
@@ -159,16 +159,61 @@ function runTests() {
     assert.equal(gr.isCorrect, true);
     assert.equal(gr.completed, false);
     assert.equal(gr.session.consecutiveCorrect, 1);
+    assert.equal(gr.session.requiredRepetitions, 3);
 
+    // Up to 2 mistakes after correct 1st try must NOT reset Required entries
+    gr = evaluateGrammarSessionAttempt(
+      { ...gr.session, lastEvaluatedInput: null },
+      'wrong follow up attempt 1',
+      gItem
+    );
+    assert.equal(gr.isCorrect, false);
+    assert.equal(gr.session.incorrectAttempts, 1);
+    assert.equal(gr.session.consecutiveCorrect, 1);
+    assert.equal(gr.session.canRevealAnswer, false);
+
+    gr = evaluateGrammarSessionAttempt(
+      { ...gr.session, lastEvaluatedInput: null },
+      'wrong follow up attempt 2',
+      gItem
+    );
+    assert.equal(gr.isCorrect, false);
+    assert.equal(gr.session.incorrectAttempts, 2);
+    assert.equal(gr.session.consecutiveCorrect, 1);
+    assert.equal(gr.session.canRevealAnswer, false);
+
+    // Complete remaining 2 correct entries (2/3 -> 3/3)
     gr = evaluateGrammarSessionAttempt(
       { ...gr.session, lastEvaluatedInput: null },
       gItem.acceptedAnswers[0],
       gItem
     );
     assert.equal(gr.isCorrect, true);
-    assert.equal(gr.completed, true);
+    assert.equal(gr.completed, false);
     assert.equal(gr.session.consecutiveCorrect, 2);
-    console.log('PASS [Grammar 1]: First-attempt correct requires 2 total entries & accepts alternatives.');
+
+    gr = evaluateGrammarSessionAttempt(
+      { ...gr.session, lastEvaluatedInput: null },
+      gItem.correctSentence,
+      gItem
+    );
+    assert.equal(gr.isCorrect, true);
+    assert.equal(gr.completed, true);
+    assert.equal(gr.session.consecutiveCorrect, 3);
+
+    // A 3rd mistake after a correct 1st try resets progress and unlocks reveal
+    let gs3 = createInitialGrammarSession(gItem);
+    gs3 = evaluateGrammarSessionAttempt(gs3, gItem.correctSentence, gItem).session;
+    assert.equal(gs3.consecutiveCorrect, 1);
+    gs3 = evaluateGrammarSessionAttempt({ ...gs3, lastEvaluatedInput: null }, 'mistake one', gItem).session;
+    assert.equal(gs3.consecutiveCorrect, 1);
+    gs3 = evaluateGrammarSessionAttempt({ ...gs3, lastEvaluatedInput: null }, 'mistake two', gItem).session;
+    assert.equal(gs3.consecutiveCorrect, 1);
+    gs3 = evaluateGrammarSessionAttempt({ ...gs3, lastEvaluatedInput: null }, 'mistake three', gItem).session;
+    assert.equal(gs3.consecutiveCorrect, 0);
+    assert.equal(gs3.canRevealAnswer, true);
+
+    console.log('PASS [Grammar 1]: First-attempt correct requires 3 entries, keeps progress for 2 mistakes, resets on 3rd.');
   }
 
   // 2, 3, 4. Three failures unlock Show Correct Sentence -> 3 consecutive entries & reset on mistake

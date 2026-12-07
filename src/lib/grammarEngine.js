@@ -4,14 +4,16 @@ import { evaluateTranslationLocal, normalizeSentence } from './grammarEvaluator.
  * Deterministic Grammar Practice Progression Engine.
  *
  * Rules:
- * - First-attempt correct: requires 1 additional successful entry -> 2 correct entries in total.
- * - Incorrect attempt: allow up to 3 unsuccessful attempts before "Show Correct Sentence" unlocks.
- * - After revealing correct sentence: reset input and require 3 consecutive correct entries.
- * - Any mistake during repetition resets consecutive correct count to 0.
+ * - First-attempt correct: requires 3 total entries (1st correct = 1/3, plus 2 more = 3/3).
+ *   * Up to 2 mistakes after a correct first attempt do NOT reset progress (consecutiveCorrect is preserved),
+ *     but the user must still complete the remaining required entries before moving on.
+ *   * A 3rd mistake resets progress to 0 and unlocks "Show Correct Sentence".
+ * - First-attempt incorrect: allow up to 3 unsuccessful attempts before "Show Correct Sentence" unlocks.
+ * - After revealing correct sentence: reset input and require 3 consecutive correct entries (mistakes reset to 0).
  * - Next Sentence remains disabled until repetition requirements are completed.
  */
 
-export const GRAMMAR_REPS_FIRST_TRY = 2;
+export const GRAMMAR_REPS_FIRST_TRY = 3;
 export const GRAMMAR_REPS_AFTER_REVEAL = 3;
 export const GRAMMAR_MAX_ATTEMPTS_BEFORE_REVEAL = 3;
 
@@ -87,6 +89,10 @@ export function evaluateGrammarSessionAttempt(session, rawInput, item, externalR
   const nextIncorrect = session.incorrectAttempts + 1;
   const canRevealAnswer =
     session.canRevealAnswer || nextIncorrect >= GRAMMAR_MAX_ATTEMPTS_BEFORE_REVEAL;
+  const preserveProgressOnGraceMistake =
+    firstAttemptCorrect === true &&
+    !session.answerRevealed &&
+    nextIncorrect < GRAMMAR_MAX_ATTEMPTS_BEFORE_REVEAL;
 
   return {
     changed: true,
@@ -96,7 +102,9 @@ export function evaluateGrammarSessionAttempt(session, rawInput, item, externalR
       ...session,
       attempts: nextAttempts,
       incorrectAttempts: nextIncorrect,
-      consecutiveCorrect: 0,
+      consecutiveCorrect: preserveProgressOnGraceMistake
+        ? session.consecutiveCorrect
+        : 0,
       requiredRepetitions: GRAMMAR_REPS_AFTER_REVEAL,
       firstAttemptCorrect,
       canRevealAnswer,
