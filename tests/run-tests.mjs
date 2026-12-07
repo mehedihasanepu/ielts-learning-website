@@ -148,6 +148,68 @@ function runTests() {
     assert.equal(shuffled.length, 2);
     assert.notEqual(shuffled[0].id, cleanWord.id);
     console.log('PASS [Vocab 7 & 8]: Revision Room & Weak Words shuffle start order & complete on 1st try.');
+
+    // Words solved in New Vocabulary must not repeat in Essential or Advanced tabs
+    const essentialWord =
+      VOCABULARY_SEED.find((w) => w.tier === 'essential') || VOCABULARY_SEED[0];
+    const advancedWord =
+      VOCABULARY_SEED.find((w) => w.tier === 'advanced') || VOCABULARY_SEED[1];
+    const newProgress = {
+      [essentialWord.id]: computeUpdatedWordProgress(null, {
+        wordId: essentialWord.id,
+        mode: 'new',
+        attempts: 3,
+        incorrectAttempts: 0,
+        firstAttemptCorrect: true,
+        answerRevealed: false,
+      }),
+      [advancedWord.id]: computeUpdatedWordProgress(null, {
+        wordId: advancedWord.id,
+        mode: 'new',
+        attempts: 3,
+        incorrectAttempts: 0,
+        firstAttemptCorrect: true,
+        answerRevealed: false,
+      }),
+    };
+    const essentialQueue = selectWordsForTab(VOCABULARY_SEED, newProgress, 'essential');
+    const advancedQueue = selectWordsForTab(VOCABULARY_SEED, newProgress, 'advanced');
+    assert.equal(essentialQueue.some((w) => w.id === essentialWord.id), false);
+    assert.equal(advancedQueue.some((w) => w.id === advancedWord.id), false);
+    console.log('PASS [Vocab 9]: Words solved in New Vocabulary do not repeat in Essential or Advanced tabs.');
+
+    // Bookmarked Words tab selects bookmarked words and completes on 1st try like Revision Room
+    const bookmarkedQueue = selectWordsForTab(VOCABULARY_SEED, {}, 'bookmarked', [essentialWord.id]);
+    assert.equal(bookmarkedQueue.length, 1);
+    assert.equal(bookmarkedQueue[0].id, essentialWord.id);
+    const bmSession = createInitialWordSession(essentialWord, 'bookmarked');
+    assert.equal(bmSession.requiredRepetitions, 1);
+    const bmOutcome = evaluateSpellingAttempt(bmSession, essentialWord.word, essentialWord.word);
+    assert.equal(bmOutcome.isCorrect, true);
+    assert.equal(bmOutcome.completed, true);
+
+    // Mistake in Bookmarked Words falls back to 3 repetitions just like Revision Room
+    const bmWrongSession = createInitialWordSession(essentialWord, 'bookmarked');
+    const bmWrongOutcome = evaluateSpellingAttempt(bmWrongSession, 'wrongspelling', essentialWord.word);
+    assert.equal(bmWrongOutcome.isCorrect, false);
+    assert.equal(bmWrongOutcome.session.requiredRepetitions, 3);
+    console.log('PASS [Vocab 10]: Bookmarked Words tab filters bookmarked items and behaves like Revision Room.');
+
+    // Review tab selects review-queued words and behaves like Bookmarked / Revision Room
+    const reviewQueue = selectWordsForTab(VOCABULARY_SEED, {}, 'review', [advancedWord.id]);
+    assert.equal(reviewQueue.length, 1);
+    assert.equal(reviewQueue[0].id, advancedWord.id);
+    const rvSession = createInitialWordSession(advancedWord, 'review');
+    assert.equal(rvSession.requiredRepetitions, 1);
+    const rvOutcome = evaluateSpellingAttempt(rvSession, advancedWord.word, advancedWord.word);
+    assert.equal(rvOutcome.isCorrect, true);
+    assert.equal(rvOutcome.completed, true);
+
+    const rvWrongSession = createInitialWordSession(advancedWord, 'review');
+    const rvWrongOutcome = evaluateSpellingAttempt(rvWrongSession, 'wrongspelling', advancedWord.word);
+    assert.equal(rvWrongOutcome.isCorrect, false);
+    assert.equal(rvWrongOutcome.session.requiredRepetitions, 3);
+    console.log('PASS [Vocab 11]: Review tab filters review words and behaves like Bookmarked / Revision Room.');
   }
 
   // --- GRAMMAR TESTS ---

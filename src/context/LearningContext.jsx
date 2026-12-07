@@ -303,6 +303,22 @@ export function LearningProvider({ children }) {
     [commitState]
   );
 
+  const toggleVocabReview = useCallback(
+    (wordId) => {
+      commitState((prev) => {
+        const current = prev.vocabReviews || [];
+        const exists = current.includes(wordId);
+        return {
+          ...prev,
+          vocabReviews: exists
+            ? current.filter((id) => id !== wordId)
+            : [wordId, ...current],
+        };
+      });
+    },
+    [commitState]
+  );
+
   const toggleGrammarBookmark = useCallback(
     (sentenceId) => {
       commitState((prev) => {
@@ -375,6 +391,7 @@ export function LearningProvider({ children }) {
           [wordId]: { deleted: true },
         },
         vocabBookmarks: (prev.vocabBookmarks || []).filter((id) => id !== wordId),
+        vocabReviews: (prev.vocabReviews || []).filter((id) => id !== wordId),
       }));
     },
     [commitState]
@@ -399,6 +416,7 @@ export function LearningProvider({ children }) {
       vocabProgress: {},
       grammarProgress: {},
       vocabBookmarks: [],
+      vocabReviews: [],
       grammarBookmarks: [],
       practiceHistory: [],
       dailyActivity: {},
@@ -440,6 +458,7 @@ export function LearningProvider({ children }) {
     recordVocabCompletion,
     recordGrammarCompletion,
     toggleVocabBookmark,
+    toggleVocabReview,
     toggleGrammarBookmark,
     addImportedVocabulary,
     updateVocabularyItem,

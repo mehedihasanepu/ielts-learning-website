@@ -11,6 +11,8 @@ import {
   EyeOff,
   ArrowRight,
   Bookmark,
+  ClipboardCheck,
+  SkipBack,
   SkipForward,
   Sparkles,
   BookOpenCheck,
@@ -36,10 +38,12 @@ import {
 } from '@/lib/spellingEngine';
 
 const TAB_LABELS = {
-  new: 'New Vocabulary',
+  new: 'New',
   revision: 'Revision Room',
-  essential: 'Essential Vocabulary',
-  advanced: 'Advanced Vocabulary',
+  essential: 'Essential',
+  advanced: 'Advanced',
+  bookmarked: 'Bookmarked Words',
+  review: 'Review Words',
   weak: 'Weak Words Practice',
 };
 
@@ -48,6 +52,7 @@ export default function VocabularyPractice({ activeTab = 'new', focusWordId = nu
     state,
     recordVocabCompletion,
     toggleVocabBookmark,
+    toggleVocabReview,
     updateVocabularyItem,
   } = useLearning();
 
@@ -98,10 +103,29 @@ export default function VocabularyPractice({ activeTab = 'new', focusWordId = nu
 
   // Build base queue for active tab
   const rawQueue = useMemo(() => {
-    return selectWordsForTab(state?.vocabulary || [], state?.vocabProgress || {}, activeTab);
-  }, [state?.vocabulary, state?.vocabProgress, activeTab]);
+    const selectedIds =
+      activeTab === 'review'
+        ? state?.vocabReviews || []
+        : state?.vocabBookmarks || [];
+    return selectWordsForTab(
+      state?.vocabulary || [],
+      state?.vocabProgress || {},
+      activeTab,
+      selectedIds
+    );
+  }, [
+    state?.vocabulary,
+    state?.vocabProgress,
+    state?.vocabBookmarks,
+    state?.vocabReviews,
+    activeTab,
+  ]);
 
-  const isMixedReviewTab = activeTab === 'revision' || activeTab === 'weak';
+  const isMixedReviewTab =
+    activeTab === 'revision' ||
+    activeTab === 'weak' ||
+    activeTab === 'bookmarked' ||
+    activeTab === 'review';
 
   // Reset pinned word and create a fresh mixed order when entering Revision Room or Weak Words
   useEffect(() => {
@@ -305,18 +329,22 @@ export default function VocabularyPractice({ activeTab = 'new', focusWordId = nu
     setTimeout(() => inputRef.current?.focus(), 50);
   };
 
-  const handleSkipRevisionWord = () => {
+  const stepMixedReviewQueue = (delta) => {
     if (!isMixedReviewTab || queue.length <= 1) return;
     stopSpeaking();
     setTypedInput('');
     setQuickEditOpen(false);
     const curIdx = queue.findIndex((w) => w.id === currentWord?.id);
-    const nextIdx = curIdx >= 0 ? (curIdx + 1) % queue.length : 0;
+    const baseIdx = curIdx >= 0 ? curIdx : 0;
+    const nextIdx = (baseIdx + delta + queue.length) % queue.length;
     const nextWord = queue[nextIdx];
     setPinnedWordId(nextWord.id);
     setSession(createInitialWordSession(nextWord, activeTab));
     setTimeout(() => inputRef.current?.focus(), 50);
   };
+
+  const handlePreviousRevisionWord = () => stepMixedReviewQueue(-1);
+  const handleSkipRevisionWord = () => stepMixedReviewQueue(1);
 
   const handleFetchFreeDictionary = async () => {
     if (!currentWord || fetchingDict) return;
@@ -373,6 +401,10 @@ export default function VocabularyPractice({ activeTab = 'new', focusWordId = nu
     ? (state?.vocabBookmarks || []).includes(currentWord.id)
     : false;
 
+  const isInReview = currentWord
+    ? (state?.vocabReviews || []).includes(currentWord.id)
+    : false;
+
   const progressPct =
     queue.length > 0
       ? Math.round(((displayIndex + (session?.completed ? 1 : 0)) / queue.length) * 100)
@@ -389,6 +421,10 @@ export default function VocabularyPractice({ activeTab = 'new', focusWordId = nu
             ? 'Revision Room is clear!'
             : activeTab === 'weak'
             ? 'No weak words recorded yet'
+            : activeTab === 'bookmarked'
+            ? 'No bookmarked words yet'
+            : activeTab === 'review'
+            ? 'No review words yet'
             : 'All words in this category are completed!'}
         </h3>
         <p className="text-sm text-slate-500 dark:text-slate-400 max-w-md mx-auto">
@@ -396,6 +432,10 @@ export default function VocabularyPractice({ activeTab = 'new', focusWordId = nu
             ? 'Words you misspell or reveal during practice automatically appear here for spaced repetition. Words mastered cleanly on the first attempt stay excluded.'
             : activeTab === 'weak'
             ? 'Words that cause repeated spelling mistakes will automatically appear here for targeted practice.'
+            : activeTab === 'bookmarked'
+            ? 'Click the Bookmark button on any word while practicing or searching to build your personal Bookmarked Words review queue.'
+            : activeTab === 'review'
+            ? 'Open the Bookmarked tab and click the Review button on any word to add it to your Review practice queue.'
             : 'Import your B2 vocabulary PDF or switch to another vocabulary tab to keep practicing.'}
         </p>
       </div>
@@ -683,9 +723,9 @@ export default function VocabularyPractice({ activeTab = 'new', focusWordId = nu
             </div>
           </div>
 
-          {/* Action Row: Show Correct Word, Skip Word (Revision Room), Next Word */}
+          {/* Action Row: Show Correct Word, Previous, Skip Word, Next Word */}
           <div className="flex flex-wrap items-center justify-between gap-2 pt-3 border-t border-slate-100 dark:border-slate-800">
-            <div className="flex items-center gap-2">
+            <div className="flex flex-wrap items-center gap-2">
               {session.canRevealAnswer && !session.answerRevealed && !session.completed && (
                 <button
                   type="button"
@@ -694,6 +734,17 @@ export default function VocabularyPractice({ activeTab = 'new', focusWordId = nu
                 >
                   <Eye className="h-3.5 w-3.5" />
                   Show Correct Word
+                </button>
+              )}
+
+              {isMixedReviewTab && queue.length > 1 && (
+                <button
+                  type="button"
+                  onClick={handlePreviousRevisionWord}
+                  className="inline-flex items-center gap-1.5 px-2.5 py-1.5 sm:px-3.5 sm:py-2 rounded-xl text-[11px] sm:text-xs font-medium border border-slate-200 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors"
+                >
+                  <SkipBack className="h-3.5 w-3.5" />
+                  Previous
                 </button>
               )}
 
@@ -758,6 +809,20 @@ export default function VocabularyPractice({ activeTab = 'new', focusWordId = nu
             </div>
 
             <div className="flex flex-wrap items-center gap-2">
+              {(activeTab === 'bookmarked' || activeTab === 'review') && (
+                <button
+                  type="button"
+                  onClick={() => toggleVocabReview(currentWord.id)}
+                  className={`inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl border text-xs font-medium transition-colors ${
+                    isInReview
+                      ? 'bg-emerald-50 border-emerald-300 text-emerald-700 dark:bg-emerald-950/40 dark:border-emerald-800 dark:text-emerald-300'
+                      : 'border-slate-200 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-800'
+                  }`}
+                >
+                  <ClipboardCheck className="h-4 w-4" />
+                  {isInReview ? 'In Review' : 'Review'}
+                </button>
+              )}
               <button
                 type="button"
                 onClick={() => handleListen(false)}

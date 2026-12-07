@@ -12,23 +12,24 @@ import {
   Search,
   Upload,
   Bookmark,
+  ClipboardCheck,
 } from 'lucide-react';
 import { useLearning } from '@/context/LearningContext';
 import VocabularyPractice from '@/components/VocabularyPractice';
 import { selectWordsForTab } from '@/lib/spellingEngine';
 
 const TABS = [
-  { id: 'new', label: 'New Vocabulary', icon: Sparkles },
+  { id: 'new', label: 'New', icon: Sparkles },
   { id: 'revision', label: 'Revision Room', icon: RotateCw },
-  { id: 'essential', label: 'Essential Vocabulary', icon: Layers },
-  { id: 'advanced', label: 'Advanced Vocabulary', icon: Award },
+  { id: 'essential', label: 'Essential', icon: Layers },
+  { id: 'advanced', label: 'Advanced', icon: Award },
 ];
 
 function VocabularyPageContent() {
   const searchParams = useSearchParams();
   const initialTab = searchParams.get('tab') || 'new';
   const [activeTab, setActiveTab] = useState(
-    ['new', 'revision', 'essential', 'advanced', 'weak'].includes(initialTab)
+    ['new', 'revision', 'essential', 'advanced', 'bookmarked', 'review', 'weak'].includes(initialTab)
       ? initialTab
       : 'new'
   );
@@ -43,14 +44,18 @@ function VocabularyPageContent() {
   const tabCounts = useMemo(() => {
     const words = state?.vocabulary || [];
     const prog = state?.vocabProgress || {};
+    const bookmarks = state?.vocabBookmarks || [];
+    const reviews = state?.vocabReviews || [];
     return {
       new: selectWordsForTab(words, prog, 'new').length,
       revision: selectWordsForTab(words, prog, 'revision').length,
       essential: selectWordsForTab(words, prog, 'essential').length,
       advanced: selectWordsForTab(words, prog, 'advanced').length,
+      bookmarked: selectWordsForTab(words, prog, 'bookmarked', bookmarks).length,
+      review: selectWordsForTab(words, prog, 'review', reviews).length,
       weak: selectWordsForTab(words, prog, 'weak').length,
     };
-  }, [state?.vocabulary, state?.vocabProgress]);
+  }, [state?.vocabulary, state?.vocabProgress, state?.vocabBookmarks, state?.vocabReviews]);
 
   const searchResults = useMemo(() => {
     if (!searchOpen) return [];
@@ -201,7 +206,7 @@ function VocabularyPageContent() {
         </div>
       )}
 
-      {/* All 5 Vocabulary Tabs strictly on one single line */}
+      {/* All 7 Vocabulary Tabs strictly on one single line */}
       <div className="flex flex-nowrap items-center gap-1.5 overflow-x-auto no-scrollbar border-b border-slate-200 dark:border-slate-800 pb-2.5">
         {TABS.map((tab) => {
           const Icon = tab.icon;
@@ -231,6 +236,50 @@ function VocabularyPageContent() {
             </button>
           );
         })}
+
+        <button
+          type="button"
+          onClick={() => setActiveTab('bookmarked')}
+          className={`shrink-0 whitespace-nowrap inline-flex items-center gap-1 sm:gap-1.5 px-2.5 py-1.5 sm:px-3 sm:py-2 rounded-lg text-[11px] sm:text-xs font-medium transition-colors ${
+            activeTab === 'bookmarked'
+              ? 'bg-amber-500 text-white shadow-sm'
+              : 'bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 text-amber-700 dark:text-amber-300 hover:bg-amber-50 dark:hover:bg-amber-950/30'
+          }`}
+        >
+          <Bookmark className="h-3.5 w-3.5 shrink-0" />
+          <span>Bookmarked</span>
+          <span
+            className={`text-[10px] px-1.5 py-0.5 rounded-full ${
+              activeTab === 'bookmarked'
+                ? 'bg-white/20 text-white'
+                : 'bg-amber-50 dark:bg-amber-950/50 text-amber-700 dark:text-amber-300'
+            }`}
+          >
+            {tabCounts.bookmarked}
+          </span>
+        </button>
+
+        <button
+          type="button"
+          onClick={() => setActiveTab('review')}
+          className={`shrink-0 whitespace-nowrap inline-flex items-center gap-1 sm:gap-1.5 px-2.5 py-1.5 sm:px-3 sm:py-2 rounded-lg text-[11px] sm:text-xs font-medium transition-colors ${
+            activeTab === 'review'
+              ? 'bg-emerald-600 text-white shadow-sm'
+              : 'bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 text-emerald-700 dark:text-emerald-300 hover:bg-emerald-50 dark:hover:bg-emerald-950/30'
+          }`}
+        >
+          <ClipboardCheck className="h-3.5 w-3.5 shrink-0" />
+          <span>Review</span>
+          <span
+            className={`text-[10px] px-1.5 py-0.5 rounded-full ${
+              activeTab === 'review'
+                ? 'bg-white/20 text-white'
+                : 'bg-emerald-50 dark:bg-emerald-950/50 text-emerald-700 dark:text-emerald-300'
+            }`}
+          >
+            {tabCounts.review}
+          </span>
+        </button>
 
         <button
           type="button"

@@ -32,6 +32,7 @@ export function createInitialUserState() {
     vocabProgress: {}, // { [wordId]: { ... } }
     grammarProgress: {}, // { [sentenceId]: { ... } }
     vocabBookmarks: [], // array of wordIds
+    vocabReviews: [], // array of wordIds queued from Bookmarked -> Review tab
     grammarBookmarks: [], // array of sentenceIds
     practiceHistory: [], // array of recent sessions
     dailyActivity: {}, // { 'YYYY-MM-DD': { vocabCount, grammarCount, studySeconds } }
@@ -118,6 +119,7 @@ export function mergeWithSeedData(savedState) {
     ...savedState,
     customVocabulary,
     vocabularyOverrides: savedState.vocabularyOverrides || {},
+    vocabReviews: Array.isArray(savedState.vocabReviews) ? savedState.vocabReviews : [],
     settings: {
       ...DEFAULT_SETTINGS,
       ...(savedState.settings || {}),

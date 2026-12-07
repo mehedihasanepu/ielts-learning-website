@@ -9,11 +9,11 @@
  *   * Any mistake during the repetition stage resets consecutive correct repetitions to 0.
  *   * Next Word remains disabled until required repetitions are complete.
  *
- * - Revision Room mode:
- *   * Excludes words mastered cleanly on first attempt without mistakes.
+ * - Revision Room / Weak Words / Bookmarked Words / Review Words mode:
+ *   * Excludes words mastered cleanly on first attempt without mistakes (in Revision Room).
  *   * Includes misspelled words, revealed words, and words due for spaced repetition.
- *   * If spelled correctly on the very first attempt in Revision Room: immediately complete & enable Next Word!
- *   * If a mistake occurs in Revision Room: falls back to standard 3-attempt + answer-reveal + 3 consecutive repetitions.
+ *   * If spelled correctly on the very first attempt in review modes: immediately complete & enable Next Word!
+ *   * If a mistake occurs: falls back to standard 3-attempt + answer-reveal + 3 consecutive repetitions.
  */
 
 export const REQUIRED_REPETITIONS_STANDARD = 3;
@@ -27,7 +27,12 @@ export function normalizeSpelling(value) {
 }
 
 export function isReviewMode(mode) {
-  return mode === 'revision' || mode === 'weak';
+  return (
+    mode === 'revision' ||
+    mode === 'weak' ||
+    mode === 'bookmarked' ||
+    mode === 'review'
+  );
 }
 
 export function createInitialWordSession(word, mode = 'new') {
@@ -232,7 +237,7 @@ export function computeUpdatedWordProgress(existingProgress, completedSession) {
 /**
  * Selects and orders words for each Vocabulary sub-tab according to spec.
  */
-export function selectWordsForTab(allWords, progressMap, tab) {
+export function selectWordsForTab(allWords, progressMap, tab, selectedIds = []) {
   const nowMs = Date.now();
   const safeWords = Array.isArray(allWords) ? allWords : [];
 
@@ -278,25 +283,19 @@ export function selectWordsForTab(allWords, progressMap, tab) {
 
   if (tab === 'essential') {
     const essential = safeWords.filter(
-      (w) => w.tier === 'essential' || (w.categories || []).includes('essential')
+      (w) =>
+        (w.tier === 'essential' || (w.categories || []).includes('essential')) &&
+        !getProgress(w)?.mastered
     );
-    return [...essential].sort((a, b) => {
-      const aMastered = getProgress(a)?.mastered ? 1 : 0;
-      const bMastered = getProgress(b)?.mastered ? 1 : 0;
-      if (aMastered !== bMastered) return aMastered - bMastered;
-      return (a.priorityRank || 9) - (b.priorityRank || 9);
-    });
+    return [...essential].sort((a, b) => (a.priorityRank || 9) - (b.priorityRank || 9));
   }
 
   if (tab === 'advanced') {
-    const advanced = safeWords.filter(
-      (w) => w.tier === 'advanced' || (w.categories || []).includes('advanced')
+    return safeWords.filter(
+      (w) =>
+        (w.tier === 'advanced' || (w.categories || []).includes('advanced')) &&
+        !getProgress(w)?.mastered
     );
-    return [...advanced].sort((a, b) => {
-      const aMastered = getProgress(a)?.mastered ? 1 : 0;
-      const bMastered = getProgress(b)?.mastered ? 1 : 0;
-      return aMastered - bMastered;
-    });
   }
 
   if (tab === 'weak') {
@@ -306,6 +305,20 @@ export function selectWordsForTab(allWords, progressMap, tab) {
         return p && (p.isWeakWord || p.mistakesCount >= 2 || p.answerRevealedEver);
       })
       .sort((a, b) => (getProgress(b)?.mistakesCount || 0) - (getProgress(a)?.mistakesCount || 0));
+  }
+
+  if (tab === 'bookmarked' || tab === 'review') {
+    const selectedSet = new Set(Array.isArray(selectedIds) ? selectedIds : []);
+    return safeWords
+      .filter((w) => selectedSet.has(w.id))
+      .sort((a, b) => {
+        const pa = getProgress(a);
+        const pb = getProgress(b);
+        const aUnmastered = pa?.mastered ? 1 : 0;
+        const bUnmastered = pb?.mastered ? 1 : 0;
+        if (aUnmastered !== bUnmastered) return aUnmastered - bUnmastered;
+        return new Date(pb?.lastPracticedAt || 0).getTime() - new Date(pa?.lastPracticedAt || 0).getTime();
+      });
   }
 
   return safeWords;
