@@ -9,7 +9,7 @@ service cloud.firestore {
         && request.auth.token.email == "YOUR_GOOGLE_EMAIL@gmail.com";
     }
 
-    // Personal learning data scoped under users/{userId}
+    // Personal learning data (including users/{userId}/typingTestResults/{resultId})
     match /users/{userId}/{document=**} {
       allow read, write: if isAuthorizedOwner() && request.auth.uid == userId;
     }

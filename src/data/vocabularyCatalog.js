@@ -4,6 +4,7 @@ import { MINDDORY_B2_WORDS } from './minddoryB2Words.js';
 import { VOCABULARY_SEED } from './vocabularySeed.js';
 import { IELTS_RECENT_B2_WORDS } from './ieltsRecentB2Words.js';
 import { VOCABULARY_ENRICHMENTS } from './vocabularyEnrichment.js';
+import { VOCAB_FULL_ENRICHMENTS } from './vocabFullEnrichments.js';
 
 function inferPosFromWord(word) {
   if (
@@ -177,26 +178,42 @@ export function buildVocabularyCatalog() {
     }
   }
 
-  // 4. Apply Bangla / IPA / synonym / IELTS enrichments onto matching PDF entries
-  for (const [wordKey, extra] of Object.entries(VOCABULARY_ENRICHMENTS)) {
-    const key = wordKey.trim().toLowerCase();
-    if (!catalogMap.has(key)) continue;
-    const existing = catalogMap.get(key);
-    const mergedExamples = Array.from(
-      new Set([...(existing.examples || []), ...(extra.examples || [])])
-    );
-    catalogMap.set(key, {
-      ...existing,
-      banglaMeaning: extra.banglaMeaning || existing.banglaMeaning,
-      ipa: extra.ipa || existing.ipa,
-      synonyms: extra.synonyms?.length ? extra.synonyms : existing.synonyms,
-      relatedWords: extra.relatedWords?.length
-        ? extra.relatedWords
-        : existing.relatedWords,
-      examples: mergedExamples,
-      ieltsApplication: extra.ieltsApplication || existing.ieltsApplication,
-    });
-  }
+  // 4. Apply full batch enrichments and curated Bangla / IPA / synonym / IELTS enrichments
+  const applyEnrichmentMap = (enrichmentMap, preferExtraEnglish = false) => {
+    for (const [wordKey, extra] of Object.entries(enrichmentMap)) {
+      const key = wordKey.trim().toLowerCase();
+      if (!catalogMap.has(key)) continue;
+      const existing = catalogMap.get(key);
+      const mergedExamples = Array.from(
+        new Set([...(existing.examples || []), ...(extra.examples || [])])
+      ).slice(0, 3);
+      const resolvedPos =
+        extra.partOfSpeech &&
+        (!existing.partOfSpeech ||
+          existing.partOfSpeech === 'vocabulary' ||
+          existing.partOfSpeech !== extra.partOfSpeech)
+          ? extra.partOfSpeech
+          : existing.partOfSpeech;
+      catalogMap.set(key, {
+        ...existing,
+        partOfSpeech: resolvedPos || existing.partOfSpeech,
+        banglaMeaning: extra.banglaMeaning || existing.banglaMeaning,
+        englishMeaning: preferExtraEnglish
+          ? extra.englishMeaning || existing.englishMeaning
+          : existing.englishMeaning || extra.englishMeaning,
+        ipa: extra.ipa || existing.ipa,
+        synonyms: extra.synonyms?.length ? extra.synonyms.slice(0, 3) : existing.synonyms,
+        relatedWords: extra.relatedWords?.length
+          ? extra.relatedWords.slice(0, 3)
+          : existing.relatedWords,
+        examples: mergedExamples,
+        ieltsApplication: extra.ieltsApplication || existing.ieltsApplication,
+      });
+    }
+  };
+
+  applyEnrichmentMap(VOCAB_FULL_ENRICHMENTS, false);
+  applyEnrichmentMap(VOCABULARY_ENRICHMENTS, false);
 
   return Array.from(catalogMap.values());
 }

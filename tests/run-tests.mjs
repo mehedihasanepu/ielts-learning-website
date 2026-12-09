@@ -20,6 +20,18 @@ import { SCOREUP_VERBS, SCOREUP_ADJECTIVES_ADVERBS } from '../src/data/scoreupVe
 import { MINDDORY_B2_WORDS } from '../src/data/minddoryB2Words.js';
 import { IELTS_RECENT_B2_WORDS } from '../src/data/ieltsRecentB2Words.js';
 import { BASE_VOCABULARY_CATALOG } from '../src/data/vocabularyCatalog.js';
+import {
+  TYPING_CATEGORIES,
+  TYPING_DIFFICULTIES,
+  createInitialTypingSession,
+  applyTypingInputChange,
+  calculateTypingMetrics,
+  getTypingLevel,
+  generatePerformanceFeedback,
+  computeTypingHistorySummary,
+  formatDurationClock,
+} from '../src/lib/typingEngine.js';
+import { TYPING_PASSAGES } from '../src/data/typingPassages.js';
 
 function runTests() {
   console.log('Running IELTS Mastery Platform Acceptance Tests...\n');
@@ -374,8 +386,105 @@ function runTests() {
       assert.equal(item.examples.length, 3, `Expected 3 examples for ${item.word}`);
     }
 
+    // Verify 100% metadata completeness across ALL 3,273 catalog words
+    for (const entry of BASE_VOCABULARY_CATALOG) {
+      assert.ok(entry.banglaMeaning?.trim(), `Missing banglaMeaning for ${entry.word}`);
+      assert.ok(entry.englishMeaning?.trim(), `Missing englishMeaning for ${entry.word}`);
+      assert.ok(entry.ipa?.trim(), `Missing ipa for ${entry.word}`);
+      assert.ok(
+        entry.partOfSpeech?.trim() && entry.partOfSpeech !== 'vocabulary',
+        `Invalid partOfSpeech (${entry.partOfSpeech}) for ${entry.word}`
+      );
+      assert.equal((entry.synonyms || []).length, 3, `Expected 3 synonyms for ${entry.word}`);
+      assert.equal((entry.relatedWords || []).length, 3, `Expected 3 relatedWords for ${entry.word}`);
+      assert.ok((entry.examples || []).length >= 3, `Expected at least 3 examples for ${entry.word}`);
+      assert.ok(entry.ieltsApplication?.trim(), `Missing ieltsApplication for ${entry.word}`);
+    }
+
     console.log(
-      `PASS [PDF Catalog]: ScoreUp(500) + MindDory(2869) + Recent IELTS B2(${IELTS_RECENT_B2_WORDS.length}) deduplicated into ${BASE_VOCABULARY_CATALOG.length} unique entries (${pdfCount} PDF, ${suppCount} Supplemental).`
+      `PASS [PDF Catalog]: ScoreUp(500) + MindDory(2869) + Recent IELTS B2(${IELTS_RECENT_B2_WORDS.length}) deduplicated into ${BASE_VOCABULARY_CATALOG.length} fully enriched unique entries (${pdfCount} PDF, ${suppCount} Supplemental).`
+    );
+  }
+
+  // --- TYPING PRACTICE TESTS ---
+  {
+    // 1. Exact Gross WPM, Accuracy, Net WPM & Word Breakdown calculations
+    const target = 'Academic writing improves with steady daily practice.';
+    let ts = createInitialTypingSession(target);
+    ts = applyTypingInputChange(ts, target);
+    assert.equal(ts.completed, true);
+    assert.equal(ts.totalErrors, 0);
+
+    // 55 chars in 60s -> Gross WPM = 55/5/1 = 11, Accuracy = 100%, Net WPM = 11
+    const metrics = calculateTypingMetrics({
+      ...ts,
+      elapsedMs: 60000,
+    });
+    assert.equal(metrics.totalCharactersTyped, target.length);
+    assert.equal(metrics.correctCharacters, target.length);
+    assert.equal(metrics.incorrectCharacters, 0);
+    assert.equal(metrics.missingCharacters, 0);
+    assert.equal(metrics.grossWpm, Math.round(target.length / 5));
+    assert.equal(metrics.accuracy, 100);
+    assert.equal(metrics.netWpm, Math.round(target.length / 5));
+    assert.equal(metrics.correctWords, 7);
+    assert.equal(metrics.incorrectWords, 0);
+    assert.equal(metrics.completionPercentage, 100);
+
+    // 2. Backspace correction & cumulative error preservation + punctuation/capitalization detection
+    let errSession = createInitialTypingSession('Hello, IELTS!');
+    // Mistype lowercase 'h' (capitalization error), then 'e', 'x' (letter error), then backspace 'x', finish cleanly
+    errSession = applyTypingInputChange(errSession, 'h');
+    errSession = applyTypingInputChange(errSession, 'he');
+    errSession = applyTypingInputChange(errSession, 'hex');
+    assert.equal(errSession.totalErrors, 2);
+    assert.equal(errSession.capitalizationErrors, 1);
+
+    // Backspace removes 'x' (buffer errors drop, totalErrors stays 2)
+    errSession = applyTypingInputChange(errSession, 'he');
+    errSession = applyTypingInputChange(errSession, 'hello. IELTS!');
+    assert.equal(errSession.punctuationErrors, 1); // '.' instead of ','
+    const errMetrics = calculateTypingMetrics({ ...errSession, elapsedMs: 30000 });
+    assert.equal(errMetrics.incorrectCharacters, 2); // 'h' and '.'
+    assert.equal(errMetrics.totalErrors, 3); // 'h', 'x', '.'
+    assert.ok(errMetrics.accuracy < 100);
+    assert.ok(errMetrics.netWpm <= errMetrics.grossWpm);
+
+    // 3. Feedback, levels, summary & passage coverage
+    assert.equal(getTypingLevel(0, 0).label, 'Starter');
+    assert.equal(getTypingLevel(72, 96).label, 'Exam Ready (Pro)');
+    assert.equal(formatDurationClock(125), '02:05');
+
+    const fb = generatePerformanceFeedback(
+      { ...errMetrics, totalErrors: 15, punctuationErrors: 3, completionPercentage: 80 },
+      60
+    );
+    assert.ok(fb.length >= 2);
+
+    const summary = computeTypingHistorySummary([
+      { netWpm: 40, accuracy: 92, duration: 60 },
+      { netWpm: 50, accuracy: 98, duration: 180 },
+    ]);
+    assert.equal(summary.totalTests, 2);
+    assert.equal(summary.highestWpm, 50);
+    assert.equal(summary.averageWpm, 45);
+    assert.equal(summary.averageAccuracy, 95);
+    assert.equal(summary.totalPracticeSeconds, 240);
+
+    for (const cat of TYPING_CATEGORIES) {
+      for (const diff of TYPING_DIFFICULTIES) {
+        const count = TYPING_PASSAGES.filter(
+          (p) => p.category === cat.id && p.difficulty === diff.id
+        ).length;
+        assert.ok(count >= 2, `Expected >=2 typing passages for ${cat.id}/${diff.id}, got ${count}`);
+      }
+    }
+    for (const p of TYPING_PASSAGES) {
+      assert.equal(/[^\x20-\x7E]/.test(p.text), false, `Non-ASCII character in passage ${p.id}`);
+    }
+
+    console.log(
+      `PASS [Typing]: WPM/Accuracy calculations, Backspace error logging, feedback, and ${TYPING_PASSAGES.length} IELTS passages verified.`
     );
   }
 
