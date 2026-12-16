@@ -32,6 +32,15 @@ import {
   formatDurationClock,
 } from '../src/lib/typingEngine.js';
 import { TYPING_PASSAGES } from '../src/data/typingPassages.js';
+import {
+  READING_SYNONYMS,
+  READING_SYNONYM_CATEGORIES,
+} from '../src/data/readingSynonyms.js';
+import {
+  filterSynonymEntries,
+  buildSynonymQuizQuestion,
+  evaluateSynonymTypedAnswer,
+} from '../src/lib/readingSynonymEngine.js';
 
 function runTests() {
   console.log('Running IELTS Mastery Platform Acceptance Tests...\n');
@@ -485,6 +494,66 @@ function runTests() {
 
     console.log(
       `PASS [Typing]: WPM/Accuracy calculations, Backspace error logging, feedback, and ${TYPING_PASSAGES.length} IELTS passages verified.`
+    );
+  }
+
+  // --- READING SYNONYMS TESTS ---
+  {
+    assert.equal(READING_SYNONYM_CATEGORIES.length, 20, 'Expected 20 reading synonym categories');
+    assert.equal(READING_SYNONYMS.length, 200, 'Expected 200 numbered reading synonym entries');
+
+    const totalSyns = READING_SYNONYMS.reduce((sum, item) => sum + item.synonyms.length, 0);
+    assert.equal(totalSyns, 757, `Expected 757 total synonym phrases, got ${totalSyns}`);
+
+    for (const cat of READING_SYNONYM_CATEGORIES) {
+      const catCount = READING_SYNONYMS.filter((item) => item.category === cat).length;
+      assert.equal(catCount, 10, `Expected 10 entries in category ${cat}, got ${catCount}`);
+    }
+
+    READING_SYNONYMS.forEach((item, idx) => {
+      assert.equal(item.number, idx + 1, `Expected sequential number ${idx + 1} for ${item.word}`);
+      assert.ok(item.bangla?.trim(), `Missing Bangla for ${item.word}`);
+      assert.ok(item.readingCue?.trim(), `Missing readingCue for ${item.word}`);
+      assert.ok(item.synonyms.length > 0, `Missing synonyms for ${item.word}`);
+    });
+
+    const filtered = filterSynonymEntries(READING_SYNONYMS, {
+      category: 'Common Verbs',
+      query: 'escalate',
+    });
+    assert.equal(filtered.length, 1);
+    assert.equal(filtered[0].word, 'increase');
+
+    const bookmarkedOnly = filterSynonymEntries(READING_SYNONYMS, {
+      statusFilter: 'bookmarked',
+      bookmarkedIds: ['rs-1', 'rs-2'],
+    });
+    assert.equal(bookmarkedOnly.length, 2);
+
+    const forwardQ = buildSynonymQuizQuestion(READING_SYNONYMS[0], READING_SYNONYMS, {
+      direction: 'forward',
+    });
+    assert.equal(forwardQ.options.length, 4);
+    assert.ok(forwardQ.options.includes(forwardQ.correctAnswer));
+    assert.ok(READING_SYNONYMS[0].synonyms.includes(forwardQ.correctAnswer));
+
+    const reverseQ = buildSynonymQuizQuestion(READING_SYNONYMS[0], READING_SYNONYMS, {
+      direction: 'reverse',
+    });
+    assert.equal(reverseQ.options.length, 4);
+    assert.equal(reverseQ.correctAnswer, 'increase');
+    assert.ok(reverseQ.options.includes('increase'));
+
+    const selfCheck = evaluateSynonymTypedAnswer(READING_SYNONYMS[0], 'increase');
+    assert.equal(selfCheck.isCorrect, false);
+    assert.equal(selfCheck.matchedKeywordItself, true);
+
+    const goodCheck = evaluateSynonymTypedAnswer(READING_SYNONYMS[0], 'SurGe!');
+    assert.equal(goodCheck.isCorrect, true);
+    assert.equal(goodCheck.matchedSynonym, 'surge');
+
+    console.log(
+      `PASS [Reading Synonyms]: ${READING_SYNONYM_CATEGORIES.length} categories, ${READING_SYNONYMS.length} entries (${totalSyns} synonyms), quiz & typed recall verified.`
     );
   }
 

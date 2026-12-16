@@ -335,6 +335,56 @@ export function LearningProvider({ children }) {
     [commitState]
   );
 
+  const toggleSynonymMastered = useCallback(
+    (synonymId) => {
+      commitState((prev) => {
+        const current = prev.synonymMastered || [];
+        const exists = current.includes(synonymId);
+        return {
+          ...prev,
+          synonymMastered: exists
+            ? current.filter((id) => id !== synonymId)
+            : [synonymId, ...current],
+        };
+      });
+    },
+    [commitState]
+  );
+
+  const toggleSynonymBookmark = useCallback(
+    (synonymId) => {
+      commitState((prev) => {
+        const current = prev.synonymBookmarks || [];
+        const exists = current.includes(synonymId);
+        return {
+          ...prev,
+          synonymBookmarks: exists
+            ? current.filter((id) => id !== synonymId)
+            : [synonymId, ...current],
+        };
+      });
+    },
+    [commitState]
+  );
+
+  const recordSynonymQuizAttempt = useCallback(
+    ({ isCorrect, currentStreak = 0 }) => {
+      commitState((prev) => {
+        const currentStats = prev.synonymQuizStats || { attempts: 0, correct: 0, bestStreak: 0 };
+        const nextBest = Math.max(currentStats.bestStreak || 0, currentStreak);
+        return {
+          ...prev,
+          synonymQuizStats: {
+            attempts: (currentStats.attempts || 0) + 1,
+            correct: (currentStats.correct || 0) + (isCorrect ? 1 : 0),
+            bestStreak: nextBest,
+          },
+        };
+      });
+    },
+    [commitState]
+  );
+
   const addImportedVocabulary = useCallback(
     (newWords, importRecord) => {
       commitState((prev) => {
@@ -418,6 +468,9 @@ export function LearningProvider({ children }) {
       vocabBookmarks: [],
       vocabReviews: [],
       grammarBookmarks: [],
+      synonymMastered: [],
+      synonymBookmarks: [],
+      synonymQuizStats: { attempts: 0, correct: 0, bestStreak: 0 },
       practiceHistory: [],
       dailyActivity: {},
     }));
@@ -460,6 +513,9 @@ export function LearningProvider({ children }) {
     toggleVocabBookmark,
     toggleVocabReview,
     toggleGrammarBookmark,
+    toggleSynonymMastered,
+    toggleSynonymBookmark,
+    recordSynonymQuizAttempt,
     addImportedVocabulary,
     updateVocabularyItem,
     deleteVocabularyItem,

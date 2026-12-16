@@ -34,6 +34,9 @@ export function createInitialUserState() {
     vocabBookmarks: [], // array of wordIds
     vocabReviews: [], // array of wordIds queued from Bookmarked -> Review tab
     grammarBookmarks: [], // array of sentenceIds
+    synonymMastered: [], // array of Reading Synonym IDs
+    synonymBookmarks: [], // array of bookmarked Reading Synonym IDs
+    synonymQuizStats: { attempts: 0, correct: 0, bestStreak: 0 },
     practiceHistory: [], // array of recent sessions
     dailyActivity: {}, // { 'YYYY-MM-DD': { vocabCount, grammarCount, studySeconds } }
     pdfImports: [
@@ -120,6 +123,13 @@ export function mergeWithSeedData(savedState) {
     customVocabulary,
     vocabularyOverrides: savedState.vocabularyOverrides || {},
     vocabReviews: Array.isArray(savedState.vocabReviews) ? savedState.vocabReviews : [],
+    synonymMastered: Array.isArray(savedState.synonymMastered) ? savedState.synonymMastered : [],
+    synonymBookmarks: Array.isArray(savedState.synonymBookmarks) ? savedState.synonymBookmarks : [],
+    synonymQuizStats: {
+      attempts: Number(savedState.synonymQuizStats?.attempts) || 0,
+      correct: Number(savedState.synonymQuizStats?.correct) || 0,
+      bestStreak: Number(savedState.synonymQuizStats?.bestStreak) || 0,
+    },
     settings: {
       ...DEFAULT_SETTINGS,
       ...(savedState.settings || {}),
