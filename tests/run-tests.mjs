@@ -41,6 +41,12 @@ import {
   buildSynonymQuizQuestion,
   evaluateSynonymTypedAnswer,
 } from '../src/lib/readingSynonymEngine.js';
+import {
+  checkSpellingLocal,
+  checkGrammarLocal,
+  lookupLocalTranslation,
+  detectDominantScript,
+} from '../src/lib/languageToolsEngine.js';
 
 function runTests() {
   console.log('Running IELTS Mastery Platform Acceptance Tests...\n');
@@ -554,6 +560,35 @@ function runTests() {
 
     console.log(
       `PASS [Reading Synonyms]: ${READING_SYNONYM_CATEGORIES.length} categories, ${READING_SYNONYMS.length} entries (${totalSyns} synonyms), quiz & typed recall verified.`
+    );
+  }
+
+  // --- WRITING TOOLS (SPELL, GRAMMAR, TRANSLATE) TESTS ---
+  {
+    const spellRes = checkSpellingLocal('Students recieve usefull seperate enviroment feedback.');
+    assert.equal(spellRes.misspelledCount, 4);
+    assert.ok(spellRes.issues[0].suggestions.includes('receive'));
+    assert.equal(spellRes.fixedText, 'Students receive useful separate environment feedback.');
+
+    const cleanSpell = checkSpellingLocal('Academic writing improves with steady practice.');
+    assert.equal(cleanSpell.misspelledCount, 0);
+
+    const gramRes = checkGrammarLocal('Although he studied hard, but i saw a apple on the the table.');
+    assert.ok(gramRes.issues.length >= 4);
+    assert.ok(!/\bbut\b/i.test(gramRes.correctedText));
+    assert.ok(/\bI saw an apple on the table\./.test(gramRes.correctedText));
+
+    assert.equal(detectDominantScript('Environment protection matters'), 'en');
+    assert.equal(detectDominantScript('পরিবেশ রক্ষা করা জরুরি'), 'bn');
+
+    const enToBn = lookupLocalTranslation('increase', 'en-to-bn');
+    assert.ok(enToBn && enToBn.translatedText.length > 0);
+
+    const bnToEn = lookupLocalTranslation(GRAMMAR_SEED[0].banglaSentence, 'bn-to-en');
+    assert.equal(bnToEn?.translatedText, GRAMMAR_SEED[0].correctSentence);
+
+    console.log(
+      'PASS [Writing Tools]: Local spell checker, grammar checker rules, script detection, and En<->Bn catalog fallback verified.'
     );
   }
 

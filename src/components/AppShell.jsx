@@ -20,6 +20,7 @@ import {
   Upload,
   Keyboard,
   Sparkles,
+  SpellCheck,
 } from 'lucide-react';
 import { useLearning } from '@/context/LearningContext';
 import BrandLogo from '@/components/BrandLogo';
@@ -30,6 +31,7 @@ const NAV_ITEMS = [
   { href: '/reading-synonyms', label: 'Reading Synonyms', icon: Sparkles },
   { href: '/grammar', label: 'Grammar Practice', icon: Languages },
   { href: '/typing', label: 'Typing Practice', icon: Keyboard },
+  { href: '/writing-tools', label: 'Checker & Translate', icon: SpellCheck },
   { href: '/progress', label: 'Progress & Statistics', icon: BarChart3 },
   { href: '/settings', label: 'Settings', icon: Settings },
 ];
